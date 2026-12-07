@@ -295,13 +295,21 @@ function buildDraft({ rating, chips, comment, style, k }) {
 /* ---------- clipboard ---------- */
 async function copyText(text) {
   if (!text) return false;
-  try { await navigator.clipboard.writeText(text); return true; } catch (e) {}
   try {
-    const ta = document.createElement("textarea");
-    ta.value = text; ta.style.cssText = "position:fixed;opacity:0;left:-9999px";
-    document.body.appendChild(ta); ta.select();
-    const ok = document.execCommand("copy"); ta.remove(); return ok;
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch (e) {}
+  let ta;
+  try {
+    ta = document.createElement("textarea");
+    ta.value = text; ta.setAttribute("readonly", "");
+    ta.style.cssText = "position:fixed;top:0;left:0;width:1px;height:1px;opacity:.01;font-size:16px";
+    document.body.appendChild(ta); ta.focus(); ta.select(); ta.setSelectionRange(0, text.length);
+    return document.execCommand("copy");
   } catch (e) { return false; }
+  finally { if (ta && ta.parentNode) ta.remove(); }
 }
 
 /* ---------- golden stardust background (canvas, behind content, cleaned up on unmount) ---------- */
@@ -658,12 +666,11 @@ function App() {
 
   const toggleChip = (k) => setChips((c) => c.includes(k) ? c.filter((x) => x !== k) : [...c, k]);
 
-  // Open Google first so the tab is not blocked, then copy the review.
+  // Copy before leaving the page so mobile browsers keep clipboard access.
   const go = async () => {
-    const win = window.open(BUSINESS.googleReviewUrl, "_blank");
     const copied = await copyText(draft);
-    if (!win) return say(copied ? "Review copied! Your browser blocked the new tab. Open Google Maps and paste your review." : "Your browser blocked the tab. Open Google Maps from the link, then paste your review.");
-    say(copied ? "Review copied! Paste it on Google and tap Post." : "Couldn't copy automatically. Select your draft, copy it, then paste it on Google.");
+    if (!copied) return say("Couldn't copy automatically. Select and copy your draft, then try again.");
+    window.location.assign(BUSINESS.googleReviewUrl);
   };
 
   return html`<div>
